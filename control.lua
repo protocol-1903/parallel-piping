@@ -5,6 +5,8 @@
 -- See LICENSE for complete terms.
 -- ============================================================================
 
+---@namespace ParallelPiping
+
 require "__perel__.util.scripts.general"
 require "__perel__.util.scripts.fluids"
 
@@ -13,15 +15,15 @@ local mod_data = assert(prototypes.mod_data["parallel-piping"], "ERROR: mod-data
 ---@alias BasePipe string
 ---@alias EntityName string
 local base_pipe = assert(mod_data.data.base_pipe, "ERROR: data.base_pipe for parallel-piping not found!")
----@cast base_pipe {[EntityName]: BasePipe}
+---@cast base_pipe {[EntityName]: BasePipe?}
 local variations = assert(mod_data.data.variations, "ERROR: data.variations for parallel-piping not found!")
 ---@cast variations {[BasePipe]: {[integer]: EntityName}}
 local tank_variations = assert(mod_data.data.tank_variations, "ERROR: data.tank_variations for parallel-piping not found!")
 ---@cast tank_variations {[BasePipe]: {[string]: EntityName}}
 local bitmasks = assert(mod_data.data.bitmasks, "ERROR: data.bitmasks for parallel-piping not found!")
----@cast bitmasks {[EntityName]: integer}
+---@cast bitmasks {[EntityName]: string|integer?}
 local tank_bitmasks = assert(mod_data.data.tank_bitmasks, "ERROR: data.tank_bitmasks for parallel-piping not found!")
----@cast tank_bitmasks {[EntityName]: string}
+---@cast tank_bitmasks {[EntityName]: string?}
 
 local event_filter = {{filter = "type", type = "pipe"}, {filter = "ghost_type", type = "pipe"}, {filter = "type", type = "storage-tank"}, {filter = "ghost_type", type = "storage-tank"}}
 
@@ -147,32 +149,22 @@ for base, vars in pairs(variations) do
   collision_masks[base] = prototypes.entity[vars[0]].collision_mask
 end
 
--- update PEREL conneciton categories for 00 entities and pipes
-for base, set in pairs(variations) do
-  perel.set_entity_connection_categories(set[0], perel.get_entity_connection_categories(prototypes.entity[set[1]]))
-  perel.set_entity_connection_categories(base, perel.get_entity_connection_categories(prototypes.entity[set[1]]))
-end
-
----@class ParallelPipingStorage
----@field pre_built_data {[PlayerIdentification]: {fluid: Fluid?, health: float?, entity_name: string?, tick: MapTick?, restore_item: boolean?}?}
+---@class Storage
 ---@field previous {[PlayerIdentification]: LuaEntity?}
-storage = {} --[[@as ParallelPipingStorage]]
+storage = {} --[[@as Storage]]
 
 script.on_init(function()
-  storage.pre_built_data = {}
   storage.previous = {}
 end)
 
 script.on_configuration_changed(function()
-  storage.pre_built_data = storage.pre_built_data or {}
   storage.previous = storage.previous or {}
 end)
 
---- @param event EventData.on_built_entity|EventData.on_robot_built_entity|EventData.on_space_platform_built_entity|EventData.script_raised_built|EventData.script_raised_revive|EventData.on_cancelled_deconstruction
+--- @param event EventData.on_built_entity|EventData.on_robot_built_entity|EventData.on_space_platform_built_entity|EventData.script_raised_built|EventData.script_raised_revive
 local function on_built(event)
   local player = event.player_index and game.get_player(event.player_index)
   local this = event.entity
-  local pre_built_data = player and storage.pre_built_data[player.index] or {}
   local prev = player and storage.previous[player.index]
   if player then
     storage.previous[player.index] = this
@@ -185,13 +177,15 @@ local function on_built(event)
 
   local surface = this.surface
   if this_mask then -- already a custom pipe variation
+    ---@cast this_base -?
+    ---@cast this_mask string
 
     -- just placed a blueprint, convert to normal
     if this.type == "entity-ghost" and this.ghost_type == "storage-tank" or this.type == "storage-tank" then
       -- placeholder variation, convert
       ---@diagnostic disable-next-line: undefined-field
       local mask = tank_to_pipe[this_mask][this.direction]
-      local new_name = variations[this_base][mask]
+      local new_name = variations[this_base][mask] --[[@as string]]
       local new_entity = surface.create_entity{
         name = this.name == "entity-ghost" and "entity-ghost" or new_name,
         ghost_name = this.name == "entity-ghost" and new_name or nil,
@@ -212,16 +206,86 @@ local function on_built(event)
     return
   end
 
-  if not player then
+  if not player and this_base then
     -- no player agency means make as many connections as possible (some mod or something created this)
-    -- TODO fill in
+
+    local health = this.health
+    local fluid = perel.get_fluid(this)
+
+    local new_name = variations[this_base][15] --[[@as string]]
+    local create_param = {
+      name = this.name == "entity-ghost" and "entity-ghost" or new_name,
+      ghost_name = this.name == "entity-ghost" and new_name or nil,
+      position = this.position,
+      quality = this.quality,
+      force = this.force,
+      create_build_effect_smoke = false,
+      raise_built = true
+    }
+
+    this.destroy()
+
+    this = surface.create_entity(create_param) --[[@as LuaEntity]]
+
+    if health then this.health = health end
+    if fluid then this.set_fluid(1, fluid) end
+    storage.previous[player.index] = this
+
+    local new_var = 0
+
+    for i, fluidbox in pairs(perel.get_possible_fluidbox_neighbours_by_fluidbox_and_connection(this)) do
+      for j, connection in pairs(fluidbox) do
+        for _, neighbour in pairs(connection) do
+          -- check fluid compatibility
+          local existing_fluid = perel.get_fluid(this, i)
+          local other_fluid = perel.get_fluid(neighbour)
+          if not existing_fluid or not other_fluid or existing_fluid.name == other_fluid.name then
+            new_var = bit32.bor(new_var, 2 ^ (perel.get_direction(this.position, neighbour.position) / 4))
+          end
+        end
+      end
+    end
+
+    if new_var ~= 0 then
+      fluid = perel.get_fluid(this)
+
+      new_name = variations[this_base][new_var] --[[@as string]]
+
+      create_param = {
+        name = this.name == "entity-ghost" and "entity-ghost" or new_name,
+        ghost_name = this.name == "entity-ghost" and new_name or nil,
+        position = this.position,
+        quality = this.quality,
+        force = this.force,
+        create_build_effect_smoke = false,
+        raise_built = true
+      }
+
+      this.destroy()
+
+      local new_entity = surface.create_entity(create_param) --[[@as LuaEntity]]
+
+      if health then new_entity.health = health end
+      if fluid then new_entity.set_fluid(1, fluid) end
+      storage.previous[player.index] = new_entity
+    end
   end
 
-  local existing_name = pre_built_data.entity_name
+  local existing = nil --[[@as LuaEntity?]]
+  for _, entity in pairs(surface.find_entities_filtered{
+    position = this.position,
+    force = this.force,
+    collision_mask = prototypes.entity[variations[this_base][0]].collision_mask.layers
+  }) do
+    existing = entity
+  end
+
+  local existing_name = existing and existing.name
+  local existing_base = existing_name and base_pipe[existing_name]
   local new_var = existing_name and bitmasks[existing_name] or 0
 
   -- check if this entity can exist here, otherwise the player might be making a connection
-  local can_place = existing_name and true or this_base and surface.can_place_entity{
+  local can_place = this_base and surface.can_place_entity{
     name = variations[this_base][0],
     position = this.position,
     force = this.force,
@@ -245,8 +309,8 @@ local function on_built(event)
     end
   end
 
-  local new_prev_var
-  local prev_base
+  local new_prev_var = nil --[[@as int?]]
+  local prev_base = nil --[[@as string?]]
   local prev_fluid ---@cast prev_fluid Fluid?
   
   -- logic checks
@@ -255,71 +319,43 @@ local function on_built(event)
     -- previous pipe exists
 
     prev_base = base_pipe[prev_name]
+    local prev_var = bitmasks[prev_name]
+    prev_fluid = perel.get_fluid(prev)
+    local prev_prototype = prototypes.entity[prev_name]
 
-    if prev_base then
-      -- prev is a pipe
+    local dx, dy = math.abs(this.position.x - prev.position.x), math.abs(this.position.y - prev.position.y)
+    local dist = (math.ceil(perel.get_side_length(this_prototype)) + math.ceil(perel.get_side_length(prev_prototype))) / 2
+
+    -- distance based checks, if too far or right on top
+    if math.max(dx, dy) > dist or math.max(dx, dy) == 0 then goto update end
+
+    local query = existing or this
+    local query_name = existing_name or this_name
+    local query_base = existing_base or this_base or nil
+
+    if prev_base and (not existing or existing_base) then
+      -- prev is a pipe, existing is a pipe or nonexistant
 
       local connect = false
-      local prev_var = bitmasks[prev_name]
-      local prev_variations = prev_base and variations[prev_base]
-      local prev_prototype = prototypes.entity[prev_name]
 
-      local dx, dy = math.abs(this.position.x - prev.position.x), math.abs(this.position.y - prev.position.y)
-      local dist = (math.ceil(perel.get_side_length(this_prototype)) + math.ceil(perel.get_side_length(prev_prototype))) / 2
+      -- check fluid compatibility
+      local existing_fluid = perel.get_fluid(query)
+      connect = not existing_fluid or not prev_fluid or existing_fluid.name == prev_fluid.name
+      if not connect then goto continue end
+      -- no need to check categories if the fluids are incompatible
 
-      if can_place then
-        -- looking to see if the pipes can connect
-
-        -- distance based checks 
-        if math.max(dx, dy) > dist then goto continue end
-
-        -- check fluid compatibility
-        local existing_fluid = pre_built_data.fluid
-        prev_fluid = perel.get_fluid(prev)
-        connect = not existing_fluid or not prev_fluid or existing_fluid.name == prev_fluid.name
-        if not connect then goto continue end
-        -- no need to check categories if the fluids are incompatible
-
-        -- ensure categories are compatible
-        if base_pipe[existing_name or this_name] == prev_base then
-          -- of the same time, so they're garunteed to be compatible
-          connect = true
-        else
-
-          local this_categories = perel.get_entity_connection_categories(prototypes.entity[variations[base_pipe[existing_name or this_name]][1]])
-          for prev_category in pairs(perel.get_entity_connection_categories(prototypes.entity[prev_variations[1]])) do
-            if this_categories[prev_category] then
-              connect = true
-              goto continue
-            end
-          end
-
-        end
-
+      -- ensure categories are compatible
+      if base_pipe[query_name] == prev_base then
+        -- of the same time, so they're garunteed to be compatible
+        connect = true
       else
-        -- looking to see if prev can connect to this non-pipe entity
-
-        for _, existing_entity in pairs(surface.find_entities_filtered{position = this.position, force = this.force}) do
-          if existing_entity == this then goto skip end
-
-          for i, fluidbox in pairs(perel.get_possible_fluidbox_neighbours_by_fluidbox_and_connection(existing_entity)) do
-            for j, connection in pairs(fluidbox) do
-              for _, neighbour in pairs(connection) do
-                if neighbour == prev then goto skip2 end
-                
-                -- check fluid compatibility
-                local existing_fluid = perel.get_fluid(existing_entity, i)
-                prev_fluid = perel.get_fluid(prev)
-                connect = not existing_fluid or not prev_fluid or existing_fluid.name == prev_fluid.name
-
-                goto continue
-
-                ::skip2::
-              end
-            end
+        ---@diagnostic disable-next-line: undefined-field
+        local this_categories = perel.get_entity_connection_categories(prototypes.entity[variations[query_base][1]])
+        for prev_category in pairs(perel.get_entity_connection_categories(prototypes.entity[variations[prev_base][1]])) do
+          if this_categories[prev_category] then
+            connect = true
+            goto continue
           end
-
-          ::skip::
         end
       end
 
@@ -331,25 +367,49 @@ local function on_built(event)
         goto update
       end
 
-    else
-      -- prev is not a pipe
+    elseif prev_base and (existing and not existing_base or not existing and not this_base) then
+      -- prev is a pipe, existing is not a pipe or new entity being placed is not a pipe
 
-      for i, fluidbox in pairs(perel.get_possible_fluidbox_neighbours_by_fluidbox_and_connection(prev)) do
-        for j, connection in pairs(fluidbox) do
+      local connect = false
+
+      for i, fluidbox in pairs(perel.get_possible_fluidbox_neighbours_by_fluidbox_and_connection(query)) do
+        for _, connection in pairs(fluidbox) do
           for _, neighbour in pairs(connection) do
-            if neighbour ~= this then goto skip2 end
+            if neighbour ~= prev then goto next end
             -- the connections line up, now make sure they are compatible
 
             -- check fluid compatibility
-            local existing_fluid = perel.get_fluid(prev, i)
-            prev_fluid = perel.get_fluid(prev)
+            local existing_fluid = perel.get_fluid(query, i)
             if not existing_fluid or not prev_fluid or existing_fluid.name == prev_fluid.name then
-              new_var = bit32.bor(new_var, 2 ^ (perel.get_direction(this.position, prev.position) / 4))
+              new_prev_var = bit32.bor(prev_var, 2 ^ (perel.get_direction(prev.position, query.position) / 4))
             end
 
             goto update
 
-            ::skip2::
+            ::next::
+          end
+        end
+      end
+
+    elseif not prev_base and (not existing or existing_base) then
+      -- prev is not a pipe, existing is a pipe or nonexistant
+
+      for i, fluidbox in pairs(perel.get_possible_fluidbox_neighbours_by_fluidbox_and_connection(prev)) do
+        for _, connection in pairs(fluidbox) do
+          for _, neighbour in pairs(connection) do
+            if neighbour ~= query then goto next end
+            -- the connections line up, now make sure they are compatible
+
+            -- check fluid compatibility
+            local existing_fluid = perel.get_fluid(query)
+            prev_fluid = perel.get_fluid(prev, i)
+            if not existing_fluid or not prev_fluid or existing_fluid.name == prev_fluid.name then
+              new_var = bit32.bor(new_var, 2 ^ (perel.get_direction(query.position, prev.position) / 4))
+            end
+
+            goto update
+
+            ::next::
           end
         end
       end
@@ -359,14 +419,12 @@ local function on_built(event)
 
   ::update:: -- actually update the relevant entities
 
-  if can_place then
+  if can_place and this_base then
     -- able to place, update variation
+    ---@cast new_var int
 
-    local health = pre_built_data.health or this.health
-    -- local fluid = pre_built_data.fluid
-    -- if fluid then
-    --   fluid.amount = fluid.amount + (prev_fluid and prev_fluid.amount or 0)
-    -- end
+    local health = this.health
+    local fluid = perel.get_fluid(this)
 
     local new_name = variations[this_base][new_var]
     local new_entity = surface.create_entity{
@@ -380,17 +438,12 @@ local function on_built(event)
     }
 
     if this then
-
-      if pre_built_data.restore_item then
-        restore_to_inventory(player, event.consumed_items)
-      end
-
+      restore_to_inventory(player, event.consumed_items)
       this.destroy()
-
     end
 
     if health then new_entity.health = health end
-    -- if fluid then new_entity.set_fluid(1, fluid) end
+    if fluid then new_entity.set_fluid(1, fluid) end
     if player then storage.previous[player.index] = new_entity end
 
   elseif this_base then
@@ -398,50 +451,66 @@ local function on_built(event)
 
     if this.name ~= "entity-ghost" then
       -- return to cursor/inventory
-
-      if pre_built_data.restore_item then
-        restore_to_inventory(player, event.consumed_items)
-      end
+      restore_to_inventory(player, event.consumed_items)
     end
 
-    if player then
-      -- update what the previous entity is
+    if existing and existing_base and new_var ~= bitmasks[existing_name] then
+      ---@cast new_var int
 
-      for _, filters in pairs{
-        {
-          position = this.position,
-          force = this.force,
-          collision_mask = prototypes.entity[variations[this_base][0]].collision_mask.layers
-        },
-        { -- even more basic check, ignore collision mask requirement (compound entities, etc)
-          position = this.position,
-          force = this.force,
-        }
-      } do for _, entity in pairs(surface.find_entities_filtered(filters)) do
+      local health = existing.health
+      local fluid = perel.get_fluid(existing)
 
-        local prototype = entity.type == "entity-ghost" and entity.ghost_prototype or entity.prototype
-        if #prototype.fluidbox_prototypes ~= 0 then
-          storage.previous[player.index] = entity
-          goto destroy
-        end
+      local new_name = variations[existing_base][new_var]
+      local new_entity = surface.create_entity{
+        name = existing.name == "entity-ghost" and "entity-ghost" or new_name,
+        ghost_name = existing.name == "entity-ghost" and new_name or nil,
+        position = existing.position,
+        quality = existing.quality,
+        force = existing.force,
+        create_build_effect_smoke = false,
+        raise_built = true
+      }
 
-      end end
+      if existing then
+        existing.destroy()
+      end
 
+      if health then new_entity.health = health end
+      if fluid then new_entity.set_fluid(1, fluid) end
+      if player then storage.previous[player.index] = new_entity end
+
+    else
+      if player then
+        -- update what the previous entity is
+        for _, filters in pairs{
+          {
+            position = this.position,
+            force = this.force,
+            collision_mask = prototypes.entity[variations[this_base][0]].collision_mask.layers
+          },
+          { -- even more basic check, ignore collision mask requirement (compound entities, etc)
+            position = this.position,
+            force = this.force,
+          }
+        } do for _, entity in pairs(surface.find_entities_filtered(filters)) do
+          local prototype = entity.type == "entity-ghost" and entity.ghost_prototype or entity.prototype
+          if #prototype.fluidbox_prototypes ~= 0 then
+            storage.previous[player.index] = entity
+            goto destroy
+          end
+        end end
+      end
     end
 
     ::destroy::
     this.destroy()
   end
 
-  if prev_base and new_prev_var then
+  if prev and prev_base and new_prev_var then
 
     local health = prev.health
-    -- local fluid = pre_built_data.fluid
-    -- if fluid then
-    --   fluid.amount = fluid.amount + (prev_fluid and prev_fluid.amount or 0)
-    -- end
+    local fluid = perel.get_fluid(prev)
 
-    
     local new_name = variations[prev_base][new_prev_var]
     local new_entity = surface.create_entity{
       name = prev.name == "entity-ghost" and "entity-ghost" or new_name,
@@ -456,7 +525,7 @@ local function on_built(event)
     if prev then prev.destroy() end
 
     if health then new_entity.health = health end
-    -- if fluid then new_entity.set_fluid(1, fluid) end
+    if fluid then new_entity.set_fluid(1, fluid) end
 
   end
 end
@@ -467,141 +536,20 @@ script.on_event(defines.events.on_space_platform_built_entity, on_built, event_f
 script.on_event(defines.events.script_raised_built, on_built, event_filter)
 script.on_event(defines.events.script_raised_revive, on_built, event_filter)
 
----@param event EventData.on_pre_build
-script.on_event(defines.events.on_pre_build, function(event)
-  ---@type LuaEntity?
-  local prev = storage.previous[event.player_index]
-  local build_data = {tick = game.tick}
-
-  storage.pre_built_data[event.player_index] = build_data
-
-  local player = game.get_player(event.player_index)
-  local place_result = player.cursor_ghost and player.cursor_ghost.name.place_result or
-    player.cursor_stack and player.cursor_stack.valid_for_read and player.cursor_stack.prototype.place_result or nil
-
-  if not place_result or place_result.type ~= "pipe" then return end
-
-  local position = event.position
-  local mask = prototypes.entity[variations[place_result.name][0]].collision_mask.layers.object and "object" or "tomwub-underground"
-
-  local entity = player.surface.find_entities_filtered{
-    type = "pipe",
-    position = position,
-    force = player.force,
-    collision_mask = mask
-  }[1]
-
-  local ghost
-
-  for _, e in pairs(player.surface.find_entities_filtered{
-    type = "entity-ghost",
-    ghost_type = "pipe",
-    position = position,
-    force = player.force
-  }) do
-    if e.ghost_prototype.collision_mask.layers[mask] then
-      ghost = e
-      break
-    end
-  end
-
-  if entity or ghost then
-
-    build_data.entity_name = entity and entity.name or ghost.ghost_name
-
-    local this_fluid = entity and perel.get_fluid(entity)
-
-    if this_fluid and prev and prev.valid and prev.name ~= "entity-ghost" then
-
-      local prev_fluid = perel.get_fluid(prev)
-
-      -- only check validity if we're attempting to mix fluids
-      if this_fluid and prev_fluid and this_fluid.name ~= prev_fluid.name then
-
-        local dx, dy = math.abs(entity.position.x - prev.position.x), math.abs(entity.position.y - prev.position.y)
-        local dist = (
-          ---@diagnostic disable-next-line: param-type-mismatch
-          math.ceil(perel.get_side_length(entity.name == "entity-ghost" and entity.ghost_prototype or entity.prototype)) +
-          ---@diagnostic disable-next-line: param-type-mismatch
-          math.ceil(perel.get_side_length(prev.name == "entity-ghost" and prev.ghost_prototype or prev.prototype))
-        ) / 2
-
-        if dx ~= dy and math.max(dx, dy) == dist then
-          -- entities will be connected, so prevent this
-
-          player.create_local_flying_text{
-            text = {"action-leads-to-fluid-mixing"},
-            create_at_cursor = true
-          } -- notify
-
-          entity.surface.create_entity{
-            name = "parallel-piping-blockage",
-            position = entity.position
-          } -- block placement
-
-          return
-
-        end
-      end
-    end
-
-    if entity and (event.build_mode == defines.build_mode.normal and player.controller_type ~= defines.controllers.remote) then
-      -- no mixing will happen, update fluid count
-
-      build_data.fluid = this_fluid
-      build_data.health = entity.health
-
-      build_data.restore_item = true
-
-      entity.destroy()
-
-    elseif ghost and (event.build_mode ~= defines.build_mode.normal or player.controller_type == defines.controllers.remote) then
-
-      ghost.destroy()
-
-    end
-  end
-  if entity and (event.build_mode ~= defines.build_mode.normal or player.controller_type == defines.controllers.remote) then
-
-    -- mimic normal build event
-    build_data.fluid = perel.get_fluid(entity)
-    build_data.health = entity.health
-
-    ---@diagnostic disable-next-line: inject-field
-    event.entity = entity.surface.create_entity{
-      name = base_pipe[entity.name],
-      position = entity.position,
-      quality = entity.quality,
-      force = entity.force,
-      create_build_effect_smoke = false
-    }
-
-    entity.destroy();
-
-    ---@diagnostic disable-next-line: param-type-mismatch
-    on_built(event)
-
-  end
-end)
-
 --- @param event EventData.on_player_mined_entity|EventData.on_robot_mined_entity|EventData.on_space_platform_mined_entity|EventData.script_raised_destroy|EventData.on_entity_died
 local function on_destroyed(event)
-  if event.player_index and storage.pre_built_data[event.player_index].tick == event.tick then
-    storage.pre_built_data[event.player_index].tick = nil
-    return -- early return for fast-replace events
-  end
-  -- something got removed, disconnect neighbours
-  local entity = event.entity
-  local player = event.player_index and game.get_player(event.player_index)
-  local surface = entity.surface
-  local stack = player and player.undo_redo_stack
-  local blueprint = stack and stack.get_undo_item_count() > 0 and #stack.get_undo_item(1) ~= 1
-  if blueprint then -- multiple items (blueprint or otherwise) do complicated checks
-    local i = perel.find_build_action(stack.get_undo_item(1), entity)
-    -- if i then stack.remove_undo_action(1, i) end
-  end
-  ---@type Fluid[]
-  local fluid_target_thresholds = {}
+  -- -- something got removed, disconnect neighbours
+  -- local entity = event.entity
+  -- local player = event.player_index and game.get_player(event.player_index)
+  -- local surface = entity.surface
+  -- local stack = player and player.undo_redo_stack
+  -- local blueprint = stack and stack.get_undo_item_count() > 0 and #stack.get_undo_item(1) ~= 1
+  -- if blueprint then -- multiple items (blueprint or otherwise) do complicated checks
+  --   local i = perel.find_build_action(stack.get_undo_item(1), entity)
+  --   -- if i then stack.remove_undo_action(1, i) end
+  -- end
+  -- ---@type Fluid[]
+  -- local fluid_target_thresholds = {}
   -- for i = 1, entity.fluids_count do
   --   local fluid = entity.get_fluid(i)
   --   if fluid then
@@ -675,45 +623,41 @@ script.on_event(defines.events.on_entity_died, on_destroyed)
 
 ---@param event EventData.on_cancelled_deconstruction
 script.on_event(defines.events.on_cancelled_deconstruction, function (event)
-  local entity = event.entity
-  local prototype = entity.name == "entity-ghost" and entity.ghost_prototype or entity.prototype
-  local base = base_pipe[prototype.name]
-  if not base then return end
-  local mask = bitmasks[prototype.name]
-  local new_mask = 0
-  local player = event.player_index and game.get_player(event.player_index)
-  local stack = player and player.undo_redo_stack
-  local surface = entity.surface
-  for _, neighbour in pairs(perel.get_fluidbox_neighoburs(entity)) do
-    ---@diagnostic disable-next-line: assign-type-mismatch
-    new_mask = new_mask + 2 ^ (perel.get_direction(entity.position, neighbour.position) / 4)
-  end
-  if mask == new_mask then return end
-  -- something was removed, replace this entity
-  local build_index, build_action = perel.find_build_item(stack, entity)
-  local health = entity.health
-  local fluid = entity.get_fluid(1)
-  if fluid then
-    local segment = entity.get_fluid_segment_fluid(1)
-    fluid.amount = segment and segment.amount or fluid.amount
-  end
-  local params = {
-    name = entity.name == "entity-ghost" and "entity-ghost" or variations[base][mask],
-    ghost_name = entity.name == "entity-ghost" and variations[base][mask] or nil,
-    position = entity.position,
-    quality = entity.quality,
-    force = entity.force,
-    player = build_index and player.index or nil,
-    undo_index = build_index,
-    create_build_effect_smoke = false,
-    raise_built = true
-  }
-  entity.destroy()
-  ---@diagnostic disable-next-line: param-type-mismatch
-  local new_entity = surface.create_entity(params)
-  ---@diagnostic disable-next-line: param-type-mismatch
-  if build_index then stack.remove_undo_action(build_index, build_action) end
-  if health then new_entity.health = health end
+  -- local entity = event.entity
+  -- local prototype = entity.name == "entity-ghost" and entity.ghost_prototype or entity.prototype
+  -- local base = base_pipe[prototype.name]
+  -- if not base then return end
+  -- local mask = bitmasks[prototype.name] --[[@as int]]
+  -- local new_mask = 0
+  -- local player = event.player_index and game.get_player(event.player_index)
+  -- local stack = player and player.undo_redo_stack
+  -- local surface = entity.surface
+  -- for _, neighbour in pairs(perel.get_fluidbox_neighoburs(entity)) do
+  --   ---@diagnostic disable-next-line: assign-type-mismatch
+  --   new_mask = new_mask + 2 ^ (perel.get_direction(entity.position, neighbour.position) / 4)
+  -- end
+  -- if mask == new_mask then return end
+  -- -- something was removed, replace this entity
+  -- local build_index, build_action = perel.find_build_item(stack, entity)
+  -- local health = entity.health
+  -- local fluid = perel.get_fluid(entity)
+  -- local params = {
+  --   name = entity.name == "entity-ghost" and "entity-ghost" or variations[base][mask],
+  --   ghost_name = entity.name == "entity-ghost" and variations[base][mask] or nil,
+  --   position = entity.position,
+  --   quality = entity.quality,
+  --   force = entity.force,
+  --   player = build_index and player.index or nil,
+  --   undo_index = build_index,
+  --   create_build_effect_smoke = false,
+  --   raise_built = true
+  -- }
+  -- entity.destroy()
+  -- ---@diagnostic disable-next-line: param-type-mismatch
+  -- local new_entity = surface.create_entity(params)
+  -- ---@diagnostic disable-next-line: param-type-mismatch
+  -- if build_index then stack.remove_undo_action(build_index, build_action) end
+  -- if health then new_entity.health = health end
   -- if fluid then new_entity.set_fluid(1, fluid) end
 end)
 

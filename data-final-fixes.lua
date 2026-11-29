@@ -5,6 +5,8 @@
 -- See LICENSE for complete terms.
 -- ============================================================================
 
+---@namespace ParallelPiping
+
 ---@type {[EntityName]: BasePipe}
 local base_pipe = {}
 ---@type {[BasePipe]: {[integer]: EntityName}}
@@ -202,6 +204,8 @@ for p, prototype in pairs(data.raw.pipe) do
       connection_type = "linked",
       linked_connection_id = 1
     }}
+    perel.mod_data.connection_category_overrides[p] = pipe_connections[1].connection_category
+    perel.mod_data.connection_category_overrides[variations[p][0]] = pipe_connections[1].connection_category
     prototype.collision_mask = {layers = {out_of_map = true}, colliding_with_tiles_only = true}
   end
 end
@@ -218,22 +222,6 @@ data:extend{
       bitmasks = bitmasks,
       tank_variations = tank_variations,
       tank_bitmasks = tank_bitmasks
-    }
-  },
-  {
-    name = "parallel-piping-blockage",
-    type = "corpse",
-    icon = util.empty_icon().icon,
-    collision_mask = {layers = {out_of_map = true}},
-    time_before_removed = 1,
-    remove_on_entity_placement = false,
-    flags = {
-      "placeable-neutral",
-      "placeable-off-grid",
-      "not-on-map",
-      "not-deconstructable",
-      "not-blueprintable",
-      "not-selectable-in-game"
     }
   }
 }
