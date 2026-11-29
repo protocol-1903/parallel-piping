@@ -496,7 +496,7 @@ local function on_built(event)
           }
         } do for _, entity in pairs(surface.find_entities_filtered(filters)) do
           local prototype = entity.type == "entity-ghost" and entity.ghost_prototype or entity.prototype
-          if #prototype.fluidbox_prototypes ~= 0 then
+          if #prototype.fluidbox_prototypes ~= 0 and entity ~= this then
             storage.previous[player.index] = entity
             goto destroy
           end
