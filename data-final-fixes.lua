@@ -204,8 +204,12 @@ for p, prototype in pairs(data.raw.pipe) do
       connection_type = "linked",
       linked_connection_id = 1
     }}
-    perel.mod_data.connection_category_overrides[p] = pipe_connections[1].connection_category or {default = true}
-    perel.mod_data.connection_category_overrides[variations[p][0]] = pipe_connections[1].connection_category or {default = true}
+    local categories = {}
+    for _, category in pairs(type(pipe_connections[1].connection_category) == "table" and pipe_connections[1].connection_category or {pipe_connections[1].connection_category} or {"default"}) do
+      categories[category] = true
+    end
+    perel.mod_data.connection_category_overrides[p] = categories
+    perel.mod_data.connection_category_overrides[variations[p][0]] = categories
     prototype.collision_mask = {layers = {out_of_map = true}, colliding_with_tiles_only = true}
   end
 end
