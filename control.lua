@@ -320,20 +320,21 @@ local function on_built(event)
   if prev and prev_name then
     -- previous pipe exists
 
+    local query = existing or this
+    local query_prototype = existing and prototypes.entity[existing_name] or this_prototype
+    local query_name = existing_name or this_name
+    local query_base = existing_base or this_base or nil
+
     prev_base = base_pipe[prev_name]
     local prev_var = bitmasks[prev_name]
     prev_fluid = perel.get_fluid(prev)
     local prev_prototype = prototypes.entity[prev_name]
 
-    local dx, dy = math.abs(this.position.x - prev.position.x), math.abs(this.position.y - prev.position.y)
-    local dist = (math.ceil(perel.get_side_length(this_prototype)) + math.ceil(perel.get_side_length(prev_prototype))) / 2
+    local dx, dy = math.abs(query.position.x - prev.position.x), math.abs(query.position.y - prev.position.y)
+    local dist = (math.ceil(perel.get_side_length(query_prototype)) + math.ceil(perel.get_side_length(prev_prototype))) / 2
 
     -- distance based checks, if too far or right on top
     if math.max(dx, dy) > dist or math.max(dx, dy) == 0 then goto update end
-
-    local query = existing or this
-    local query_name = existing_name or this_name
-    local query_base = existing_base or this_base or nil
 
     if prev_base and (not existing or existing_base) then
       -- prev is a pipe, existing is a pipe or nonexistant
