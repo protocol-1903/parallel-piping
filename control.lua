@@ -274,11 +274,19 @@ local function on_built(event)
   local existing = nil --[[@as LuaEntity?]]
   for _, entity in pairs(surface.find_entities_filtered{
     position = this.position,
-    force = this.force,
-    collision_mask = this.type == "entity-ghost" and "ghost" or prototypes.entity[variations[this_base][0]].collision_mask.layers
+    force = this.force
   }) do
     if entity ~= this then
-      existing = entity
+      local prototype = entity.name == "entity-ghost" and entity.ghost_prototype or entity.prototype
+      if not prototype.collision_mask_collides_with_tiles_only then
+        for layer in pairs(prototype.collision_mask.layers) do
+          if (this_base and prototypes.entity[variations[this_base][0]] or this_prototype).collision_mask.layers[layer] then
+            existing = entity
+            break
+          end
+        end
+        if existing then break end
+      end
     end
   end
 
