@@ -275,12 +275,14 @@ local function on_built(event)
   for _, entity in pairs(surface.find_entities_filtered{
     position = this.position,
     force = this.force,
-    collision_mask = prototypes.entity[variations[this_base][0]].collision_mask.layers
+    collision_mask = this.type == "entity-ghost" and "ghost" or prototypes.entity[variations[this_base][0]].collision_mask.layers
   }) do
-    existing = entity
+    if entity ~= this then
+      existing = entity
+    end
   end
 
-  local existing_name = existing and existing.name
+  local existing_name = existing and (existing.name == "entity-ghost" and existing.ghost_name or existing.name) or nil
   local existing_base = existing_name and base_pipe[existing_name]
   local new_var = existing_name and bitmasks[existing_name] or 0
 
@@ -297,7 +299,7 @@ local function on_built(event)
       position = this.position,
       force = this.force
     }) do
-      if ghost ~= this and not base_pipe[ghost.ghost_name] then
+      if ghost ~= this then
         for layer in pairs(prototypes.entity[variations[this_base][0]].collision_mask.layers) do
           if ghost.ghost_prototype.collision_mask.layers[layer] then
             can_place = false
