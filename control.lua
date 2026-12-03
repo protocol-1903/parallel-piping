@@ -228,7 +228,7 @@ local function on_built(event)
     this = surface.create_entity(create_param) --[[@as LuaEntity]]
 
     if health then this.health = health end
-    if fluid then this.set_fluid(1, fluid) end
+    if fluid then this.set_fluid_segment_fluid(1, fluid) end
     storage.previous[player.index] = this
 
     local new_var = 0
@@ -266,7 +266,7 @@ local function on_built(event)
       local new_entity = surface.create_entity(create_param) --[[@as LuaEntity]]
 
       if health then new_entity.health = health end
-      if fluid then new_entity.set_fluid(1, fluid) end
+      if fluid then new_entity.set_fluid_segment_fluid(1, fluid) end
       storage.previous[player.index] = new_entity
     end
   end
@@ -454,7 +454,7 @@ local function on_built(event)
     end
 
     if health then new_entity.health = health end
-    if fluid then new_entity.set_fluid(1, fluid) end
+    if fluid then new_entity.set_fluid_segment_fluid(1, fluid) end
     if player then storage.previous[player.index] = new_entity end
 
   elseif this_base then
@@ -487,7 +487,7 @@ local function on_built(event)
       end
 
       if health then new_entity.health = health end
-      if fluid then new_entity.set_fluid(1, fluid) end
+      if fluid then new_entity.set_fluid_segment_fluid(1, fluid) end
       if player then storage.previous[player.index] = new_entity end
 
     else
@@ -536,7 +536,7 @@ local function on_built(event)
     if prev then prev.destroy() end
 
     if health then new_entity.health = health end
-    if fluid then new_entity.set_fluid(1, fluid) end
+    if fluid then new_entity.set_fluid_segment_fluid(1, fluid) end
 
   end
 end
