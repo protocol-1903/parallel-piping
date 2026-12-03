@@ -549,10 +549,13 @@ script.on_event(defines.events.script_raised_revive, on_built, event_filter)
 
 --- @param event EventData.on_player_mined_entity|EventData.on_robot_mined_entity|EventData.on_space_platform_mined_entity|EventData.script_raised_destroy|EventData.on_entity_died
 local function on_destroyed(event)
-  -- -- something got removed, disconnect neighbours
-  -- local entity = event.entity
-  -- local player = event.player_index and game.get_player(event.player_index)
-  -- local surface = entity.surface
+  -- something got removed, disconnect neighbours
+  local entity = event.entity
+  local player = event.player_index and game.get_player(event.player_index)
+  local surface = entity.surface
+  local pos = entity.position
+  local record = entity.get_fluid_box_neighbours(1) or {} --[[@as FluidBoxNeighbourRecord[] ]]
+  entity.destroy()
   -- local stack = player and player.undo_redo_stack
   -- local blueprint = stack and stack.get_undo_item_count() > 0 and #stack.get_undo_item(1) ~= 1
   -- if blueprint then -- multiple items (blueprint or otherwise) do complicated checks
@@ -574,20 +577,52 @@ local function on_destroyed(event)
   --     end
   --   end
   -- end
+
   -- ---@type PipeConnection[][]
   -- local fluid_targets = {}
+  for _, instance in pairs(record) do
+    local neighbour = instance.entity
+    local name = neighbour.name == "entity-ghost" and neighbour.ghost_name or neighbour.name
+    local base = base_pipe[name]
+    if base then
+      local mask = bitmasks[name]
+      ---@cast mask int
+
+      mask = (mask - 2^(perel.get_direction(neighbour.position, pos) / 4)) --[[@as int]]
+
+      local health = neighbour.health
+      local fluid = perel.get_fluid(neighbour)
+
+      local new_name = variations[base][mask]
+      local new_entity = surface.create_entity{
+        name = neighbour.name == "entity-ghost" and "entity-ghost" or new_name,
+        ghost_name = neighbour.name == "entity-ghost" and new_name or nil,
+        position = neighbour.position,
+        quality = neighbour.quality,
+        force = neighbour.force,
+        create_build_effect_smoke = false,
+        raise_built = true
+      }
+
+      if neighbour then neighbour.destroy() end
+
+      if health then new_entity.health = health end
+      if fluid then new_entity.set_fluid_segment_fluid(1, fluid) end
+
+    end
+  end
   -- for i, fluidbox in pairs(perel.get_fluidbox_targets_by_fluidbox_and_connection(entity, true, true)) do
-  --   fluid_targets[i] = {}
+  --   -- fluid_targets[i] = {}
   --   for _, tuple in pairs(fluidbox) do
   --     local neighbour = tuple.target --[[@as LuaEntity]]
   --     local mask = bitmasks[neighbour.name == "entity-ghost" and neighbour.ghost_name or neighbour.name]
   --     local b2 = base_pipe[neighbour.name == "entity-ghost" and neighbour.ghost_name or neighbour.name]
   --     local bit = 2 ^ (perel.get_direction(neighbour.position, entity.position) / 4)
-  --     fluid_targets[i][#fluid_targets[i]+1] = tuple
+  --     -- fluid_targets[i][#fluid_targets[i]+1] = tuple
   --     if mask and b2 and bit32.btest(mask, bit) and not neighbour.to_be_deconstructed() then
   --       ---@diagnostic disable-next-line: assign-type-mismatch
   --       mask = mask - bit
-  --       local build_index, build_action = perel.find_build_item(stack, neighbour)
+  --       -- local build_index, build_action = perel.find_build_item(stack, neighbour)
   --       local health = neighbour.health
   --       local marked = neighbour.to_be_deconstructed()
   --       ---@diagnostic disable-next-line: param-type-mismatch
@@ -597,23 +632,23 @@ local function on_destroyed(event)
   --         position = neighbour.position,
   --         quality = neighbour.quality,
   --         force = neighbour.force,
-  --         player = build_index and player.index or nil,
-  --         undo_index = build_index,
+  --         -- player = build_index and player.index or nil,
+  --         -- undo_index = build_index,
   --         create_build_effect_smoke = false,
   --         raise_built = true
   --       }
   --       neighbour.destroy()
   --       ---@diagnostic disable-next-line: param-type-mismatch
-  --       if build_index then stack.remove_undo_action(build_index, build_action) end
+  --       -- if build_index then stack.remove_undo_action(build_index, build_action) end
   --       if health then new_neighbour.health = health end
   --       if marked then new_neighbour.order_deconstruction(new_neighbour.force) end
   --       ---@diagnostic disable-next-line: missing-fields
-  --       fluid_targets[i][#fluid_targets[i]] = {target = new_neighbour, target_fluidbox_index = 1} -- update fluid distribution target
+  --       -- fluid_targets[i][#fluid_targets[i]] = {target = new_neighbour, target_fluidbox_index = 1} -- update fluid distribution target
   --     end
   --   end
   -- end
 
-  -- -- evenly distribute fluid
+  -- evenly distribute fluid
   -- for i, fluid in pairs(fluid_target_thresholds) do
   --   local fill_percent = fluid.amount
   --   for _, tuple in pairs(fluid_targets[i] or {}) do
