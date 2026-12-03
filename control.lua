@@ -344,7 +344,7 @@ local function on_built(event)
     -- distance based checks, if too far or right on top
     if math.max(dx, dy) > dist or math.max(dx, dy) == 0 then goto update end
 
-    if prev_base and (not existing or existing_base) then
+    if prev_base and (not existing or existing_base) and this_base then
       -- prev is a pipe, existing is a pipe or nonexistant
 
       local connect = false
