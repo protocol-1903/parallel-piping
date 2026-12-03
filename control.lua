@@ -551,10 +551,15 @@ script.on_event(defines.events.script_raised_revive, on_built, event_filter)
 local function on_destroyed(event)
   -- something got removed, disconnect neighbours
   local entity = event.entity
+  if entity.fluids_count == 0 then return end
   local player = event.player_index and game.get_player(event.player_index)
   local surface = entity.surface
   local pos = entity.position
-  local record = entity.get_fluid_box_neighbours(1) or {} --[[@as FluidBoxNeighbourRecord[] ]]
+  ---@type FluidBoxNeighbourRecord[][]
+  local records = {}
+  for i = 1, entity.fluids_count do
+    records[i] = entity.get_fluid_box_neighbours(i)
+  end
   entity.destroy()
   -- local stack = player and player.undo_redo_stack
   -- local blueprint = stack and stack.get_undo_item_count() > 0 and #stack.get_undo_item(1) ~= 1
@@ -580,35 +585,37 @@ local function on_destroyed(event)
 
   -- ---@type PipeConnection[][]
   -- local fluid_targets = {}
-  for _, instance in pairs(record) do
-    local neighbour = instance.entity
-    local name = neighbour.name == "entity-ghost" and neighbour.ghost_name or neighbour.name
-    local base = base_pipe[name]
-    if base then
-      local mask = bitmasks[name]
-      ---@cast mask int
+  for _, record in pairs(records) do
+    for _, instance in pairs(record) do
+      local neighbour = instance.entity
+      local name = neighbour.name == "entity-ghost" and neighbour.ghost_name or neighbour.name
+      local base = base_pipe[name]
+      if base then
+        local mask = bitmasks[name]
+        ---@cast mask int
 
-      mask = (mask - 2^(perel.get_direction(neighbour.position, pos) / 4)) --[[@as int]]
+        mask = (mask - 2^(perel.get_direction(neighbour.position, pos) / 4)) --[[@as int]]
 
-      local health = neighbour.health
-      local fluid = perel.get_fluid(neighbour)
+        local health = neighbour.health
+        local fluid = perel.get_fluid(neighbour)
 
-      local new_name = variations[base][mask]
-      local new_entity = surface.create_entity{
-        name = neighbour.name == "entity-ghost" and "entity-ghost" or new_name,
-        ghost_name = neighbour.name == "entity-ghost" and new_name or nil,
-        position = neighbour.position,
-        quality = neighbour.quality,
-        force = neighbour.force,
-        create_build_effect_smoke = false,
-        raise_built = true
-      }
+        local new_name = variations[base][mask]
+        local new_entity = surface.create_entity{
+          name = neighbour.name == "entity-ghost" and "entity-ghost" or new_name,
+          ghost_name = neighbour.name == "entity-ghost" and new_name or nil,
+          position = neighbour.position,
+          quality = neighbour.quality,
+          force = neighbour.force,
+          create_build_effect_smoke = false,
+          raise_built = true
+        }
 
-      if neighbour then neighbour.destroy() end
+        if neighbour then neighbour.destroy() end
 
-      if health then new_entity.health = health end
-      if fluid then new_entity.set_fluid_segment_fluid(1, fluid) end
+        if health then new_entity.health = health end
+        if fluid then new_entity.set_fluid_segment_fluid(1, fluid) end
 
+      end
     end
   end
   -- for i, fluidbox in pairs(perel.get_fluidbox_targets_by_fluidbox_and_connection(entity, true, true)) do
