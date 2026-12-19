@@ -25,7 +25,7 @@ local bitmasks = assert(mod_data.data.bitmasks, "ERROR: data.bitmasks for parall
 local tank_bitmasks = assert(mod_data.data.tank_bitmasks, "ERROR: data.tank_bitmasks for parallel-piping not found!")
 ---@cast tank_bitmasks {[EntityName]: string?}
 
-local event_filter = {{filter = "type", type = "pipe"}, {filter = "ghost_type", type = "pipe"}, {filter = "type", type = "storage-tank"}, {filter = "ghost_type", type = "storage-tank"}}
+local event_filter = { { filter = "type", type = "pipe" }, { filter = "ghost_type", type = "pipe" }, { filter = "type", type = "storage-tank" }, { filter = "ghost_type", type = "storage-tank" } }
 
 ---@type {[string]: {[defines.direction]: uint}}
 local tank_to_pipe = {
@@ -33,57 +33,57 @@ local tank_to_pipe = {
     [0] = 0,
     [4] = 0,
     [8] = 0,
-    [12] = 0
+    [12] = 0,
   },
   ending = {
     [0] = 4,
     [4] = 8,
     [8] = 1,
-    [12] = 2
+    [12] = 2,
   },
   straight = {
     [0] = 5,
     [4] = 10,
     [8] = 5,
-    [12] = 10
+    [12] = 10,
   },
   junction = {
     [0] = 14,
     [4] = 13,
     [8] = 11,
-    [12] = 7
+    [12] = 7,
   },
   corner = {
     [0] = 6,
     [4] = 12,
     [8] = 9,
-    [12] = 3
+    [12] = 3,
   },
   cross = {
     [0] = 15,
     [4] = 15,
     [8] = 15,
-    [12] = 15
-  }
+    [12] = 15,
+  },
 }
 ---@type {[int]: {mask: string, direction: defines.direction}}
 local pipe_to_tank = {
-  [0] = {mask = "nothingburger", direction = defines.direction.north},
-  {mask = "ending", direction = defines.direction.south},
-  {mask = "ending", direction = defines.direction.west},
-  {mask = "corner", direction = defines.direction.west},
-  {mask = "ending", direction = defines.direction.north},
-  {mask = "straight", direction = defines.direction.north},
-  {mask = "corner", direction = defines.direction.north},
-  {mask = "junction", direction = defines.direction.west},
-  {mask = "ending", direction = defines.direction.east},
-  {mask = "corner", direction = defines.direction.south},
-  {mask = "straight", direction = defines.direction.east},
-  {mask = "junction", direction = defines.direction.south},
-  {mask = "corner", direction = defines.direction.east},
-  {mask = "junction", direction = defines.direction.east},
-  {mask = "junction", direction = defines.direction.north},
-  {mask = "cross", direction = defines.direction.north},
+  [0] = { mask = "nothingburger", direction = defines.direction.north },
+  { mask = "ending",   direction = defines.direction.south },
+  { mask = "ending",   direction = defines.direction.west },
+  { mask = "corner",   direction = defines.direction.west },
+  { mask = "ending",   direction = defines.direction.north },
+  { mask = "straight", direction = defines.direction.north },
+  { mask = "corner",   direction = defines.direction.north },
+  { mask = "junction", direction = defines.direction.west },
+  { mask = "ending",   direction = defines.direction.east },
+  { mask = "corner",   direction = defines.direction.south },
+  { mask = "straight", direction = defines.direction.east },
+  { mask = "junction", direction = defines.direction.south },
+  { mask = "corner",   direction = defines.direction.east },
+  { mask = "junction", direction = defines.direction.east },
+  { mask = "junction", direction = defines.direction.north },
+  { mask = "cross",    direction = defines.direction.north },
 }
 
 ---@param player LuaPlayer?
@@ -99,10 +99,10 @@ local function restore_to_inventory(player, inventory)
 
         player.cursor_stack.count = player.cursor_stack.prototype.stack_size
         local overflow = count - player.cursor_stack.prototype.stack_size
-        player.get_main_inventory().insert{
+        player.get_main_inventory().insert {
           name = item_stack.name,
           count = overflow,
-          quality = item_stack.quality --[[@as string]]
+          quality = item_stack.quality, --[[@as string]]
         }
 
       else
@@ -113,17 +113,17 @@ local function restore_to_inventory(player, inventory)
 
     elseif player.is_cursor_empty() then
 
-      player.cursor_stack.set_stack{
+      player.cursor_stack.set_stack {
         name = item_stack.name,
-        quality = item_stack.quality --[[@as string]]
+        quality = item_stack.quality, --[[@as string]]
       }
 
     else
 
-      player.get_main_inventory().insert{
+      player.get_main_inventory().insert {
         name = item_stack.name,
         count = item_stack.count --[[@as uint]],
-        quality = item_stack.quality --[[@as string]]
+        quality = item_stack.quality, --[[@as string]]
       }
 
     end
@@ -186,14 +186,14 @@ local function on_built(event)
       ---@diagnostic disable-next-line: undefined-field
       local mask = tank_to_pipe[this_mask][this.direction]
       local new_name = variations[this_base][mask] --[[@as string]]
-      local new_entity = surface.create_entity{
+      local new_entity = surface.create_entity {
         name = this.name == "entity-ghost" and "entity-ghost" or new_name,
         ghost_name = this.name == "entity-ghost" and new_name or nil,
         position = this.position,
         quality = this.quality,
         force = this.force,
         create_build_effect_smoke = false,
-        raise_built = true
+        raise_built = true,
       }
       this.destroy()
       if player then
@@ -220,7 +220,7 @@ local function on_built(event)
       quality = this.quality,
       force = this.force,
       create_build_effect_smoke = false,
-      raise_built = true
+      raise_built = true,
     }
 
     this.destroy()
@@ -258,7 +258,7 @@ local function on_built(event)
         quality = this.quality,
         force = this.force,
         create_build_effect_smoke = false,
-        raise_built = true
+        raise_built = true,
       }
 
       this.destroy()
@@ -272,9 +272,9 @@ local function on_built(event)
   end
 
   local existing = nil --[[@as LuaEntity?]]
-  for _, entity in pairs(surface.find_entities_filtered{
+  for _, entity in pairs(surface.find_entities_filtered {
     position = this.position,
-    force = this.force
+    force = this.force,
   }) do
     if entity ~= this then
       local prototype = entity.name == "entity-ghost" and entity.ghost_prototype or entity.prototype
@@ -295,17 +295,17 @@ local function on_built(event)
   local new_var = existing_name and bitmasks[existing_name] or 0
 
   -- check if this entity can exist here, otherwise the player might be making a connection
-  local can_place = this_base and surface.can_place_entity{
+  local can_place = this_base and surface.can_place_entity {
     name = variations[this_base][0],
     position = this.position,
     force = this.force,
   }
   -- if this is a ghost, make sure it doesn't collide with other ghosts when built
   if can_place and this.type == "entity-ghost" then
-    for _, ghost in pairs(surface.find_entities_filtered{
+    for _, ghost in pairs(surface.find_entities_filtered {
       type = "entity-ghost",
       position = this.position,
-      force = this.force
+      force = this.force,
     }) do
       if ghost ~= this then
         for layer in pairs(prototypes.entity[variations[this_base][0]].collision_mask.layers) do
@@ -322,7 +322,7 @@ local function on_built(event)
   local new_prev_var = nil --[[@as int?]]
   local prev_base = nil --[[@as string?]]
   local prev_fluid ---@cast prev_fluid Fluid?
-  
+
   -- logic checks
 
   if prev and prev_name then
@@ -438,14 +438,14 @@ local function on_built(event)
     local fluid = perel.get_fluid(this)
 
     local new_name = variations[this_base][new_var]
-    local new_entity = surface.create_entity{
+    local new_entity = surface.create_entity {
       name = this.name == "entity-ghost" and "entity-ghost" or new_name,
       ghost_name = this.name == "entity-ghost" and new_name or nil,
       position = this.position,
       quality = this.quality,
       force = this.force,
       create_build_effect_smoke = false,
-      raise_built = true
+      raise_built = true,
     }
 
     if this then
@@ -472,14 +472,14 @@ local function on_built(event)
       local fluid = perel.get_fluid(existing)
 
       local new_name = variations[existing_base][new_var]
-      local new_entity = surface.create_entity{
+      local new_entity = surface.create_entity {
         name = existing.name == "entity-ghost" and "entity-ghost" or new_name,
         ghost_name = existing.name == "entity-ghost" and new_name or nil,
         position = existing.position,
         quality = existing.quality,
         force = existing.force,
         create_build_effect_smoke = false,
-        raise_built = true
+        raise_built = true,
       }
 
       if existing then
@@ -493,23 +493,25 @@ local function on_built(event)
     else
       if player then
         -- update what the previous entity is
-        for _, filters in pairs{
+        for _, filters in pairs {
           {
             position = this.position,
             force = this.force,
-            collision_mask = prototypes.entity[variations[this_base][0]].collision_mask.layers
+            collision_mask = prototypes.entity[variations[this_base][0]].collision_mask.layers,
           },
           { -- even more basic check, ignore collision mask requirement (compound entities, etc)
             position = this.position,
             force = this.force,
-          }
-        } do for _, entity in pairs(surface.find_entities_filtered(filters)) do
-          local prototype = entity.type == "entity-ghost" and entity.ghost_prototype or entity.prototype
-          if #prototype.fluidbox_prototypes ~= 0 and entity ~= this then
-            storage.previous[player.index] = entity
-            goto destroy
+          },
+        } do
+          for _, entity in pairs(surface.find_entities_filtered(filters)) do
+            local prototype = entity.type == "entity-ghost" and entity.ghost_prototype or entity.prototype
+            if #prototype.fluidbox_prototypes ~= 0 and entity ~= this then
+              storage.previous[player.index] = entity
+              goto destroy
+            end
           end
-        end end
+        end
       end
     end
 
@@ -523,14 +525,14 @@ local function on_built(event)
     local fluid = perel.get_fluid(prev)
 
     local new_name = variations[prev_base][new_prev_var]
-    local new_entity = surface.create_entity{
+    local new_entity = surface.create_entity {
       name = prev.name == "entity-ghost" and "entity-ghost" or new_name,
       ghost_name = prev.name == "entity-ghost" and new_name or nil,
       position = prev.position,
       quality = prev.quality,
       force = prev.force,
       create_build_effect_smoke = false,
-      raise_built = true
+      raise_built = true,
     }
 
     if prev then prev.destroy() end
@@ -594,20 +596,20 @@ local function on_destroyed(event)
         local mask = bitmasks[name]
         ---@cast mask int
 
-        mask = (mask - 2^(perel.get_direction(neighbour.position, pos) / 4)) --[[@as int]]
+        mask = (mask - 2 ^ (perel.get_direction(neighbour.position, pos) / 4)) --[[@as int]]
 
         local health = neighbour.health
         local fluid = perel.get_fluid(neighbour)
 
         local new_name = variations[base][mask]
-        local new_entity = surface.create_entity{
+        local new_entity = surface.create_entity {
           name = neighbour.name == "entity-ghost" and "entity-ghost" or new_name,
           ghost_name = neighbour.name == "entity-ghost" and new_name or nil,
           position = neighbour.position,
           quality = neighbour.quality,
           force = neighbour.force,
           create_build_effect_smoke = false,
-          raise_built = true
+          raise_built = true,
         }
 
         if neighbour then neighbour.destroy() end
@@ -675,7 +677,7 @@ script.on_event(defines.events.script_raised_destroy, on_destroyed)
 script.on_event(defines.events.on_entity_died, on_destroyed)
 
 ---@param event EventData.on_cancelled_deconstruction
-script.on_event(defines.events.on_cancelled_deconstruction, function (event)
+script.on_event(defines.events.on_cancelled_deconstruction, function(event)
   -- local entity = event.entity
   -- local prototype = entity.name == "entity-ghost" and entity.ghost_prototype or entity.prototype
   -- local base = base_pipe[prototype.name]
@@ -714,12 +716,12 @@ script.on_event(defines.events.on_cancelled_deconstruction, function (event)
   -- if fluid then new_entity.set_fluid(1, fluid) end
 end)
 
-script.on_event(defines.events.on_player_setup_blueprint, function (event)
-	local player = game.get_player(event.player_index)
-	local blueprint = player.blueprint_to_setup
+script.on_event(defines.events.on_player_setup_blueprint, function(event)
+  local player = game.get_player(event.player_index)
+  local blueprint = player.blueprint_to_setup
   -- if normally invalid
   ---@diagnostic disable-next-line: assign-type-mismatch
-	if not blueprint or not blueprint.valid_for_read then blueprint = player.cursor_stack end
+  if not blueprint or not blueprint.valid_for_read then blueprint = player.cursor_stack end
   -- if non existant, cancel
   local entities = blueprint and blueprint.get_blueprint_entities()
   if not entities then return end

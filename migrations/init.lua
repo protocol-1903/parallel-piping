@@ -32,8 +32,8 @@ local entities = {}
 
 -- replace with pipes with all connections
 for _, surface in pairs(game.surfaces) do
-  for _, type in pairs{"ghost_type", "type"} do
-    for _, entity in pairs(surface.find_entities_filtered{[type] = "pipe"}) do
+  for _, type in pairs { "ghost_type", "type" } do
+    for _, entity in pairs(surface.find_entities_filtered { [type] = "pipe" }) do
       if entity.valid then
         local base = base_pipe[entity.name == "entity-ghost" and entity.ghost_name or entity.name]
         local fluid = perel.get_fluid(entity)
@@ -42,12 +42,12 @@ for _, surface in pairs(game.surfaces) do
           ghost_name = entity.name == "entity-ghost" and variations[base][15] or nil,
           position = entity.position,
           quality = entity.quality,
-          force = entity.force
+          force = entity.force,
         }
-        entities[#entities+1] = {
+        entities[#entities + 1] = {
           entity = entity,
           health = entity.health,
-          marked = entity.to_be_deconstructed()
+          marked = entity.to_be_deconstructed(),
         }
         entity.clear_fluid(1)
         entity.destroy()
